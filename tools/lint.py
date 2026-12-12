@@ -195,6 +195,39 @@ def check(text):
     ):
         hits.append(("WARN", "можлива трійка через «і»", m.group(0), ""))
 
+    # ---------- ритм ----------
+    # щільність конекторів: той самий підпирає кожну думку
+    words = len(text.split())
+    for conn, per_k in (("бо", 7), ("що", 14), ("і", 45), ("але", 5), ("тому", 5)):
+        n = len(re.findall(rf"\b{conn}\b", text, re.IGNORECASE))
+        limit = max(2, round(words * per_k / 1000))
+        if n > limit:
+            hits.append(("STOP",
+                         f"«{conn}» {n} разів на {words} слів, норма до {limit}, "
+                         f"переписати частину без нього", conn, ""))
+
+    # однаковий початок речень підряд
+    sents = sentences(text)
+    for i in range(len(sents) - 2):
+        heads = [s.split()[0].lower().strip(",") for s in sents[i:i + 3] if s.split()]
+        if len(heads) == 3 and len(set(heads)) == 1:
+            hits.append(("STOP", f"три речення підряд починаються з «{heads[0]}»",
+                         sents[i][:45], ""))
+
+    # нагромадження ком в одному реченні
+    for s in sents:
+        if s.count(",") >= 5:
+            hits.append(("STOP", f"{s.count(',')} ком в одному реченні, розбити",
+                         s[:55], ""))
+
+    # однакова довжина речень підряд, структура реферату
+    lens = [len(s.split()) for s in sents]
+    for i in range(len(lens) - 2):
+        win = lens[i:i + 3]
+        if min(win) >= 12 and max(win) - min(win) <= 2:
+            hits.append(("WARN", "три речення однакової довжини підряд, симетрія",
+                         sents[i][:45], ""))
+
     # емодзі
     emo = EMOJI.findall(text)
     if len(emo) > 2:
